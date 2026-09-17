@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs & caches
+.next/
+out/
+build/
+dist/
+.expo/
+*.tsbuildinfo
+
+# Environment files
+.env
+.env*.local
+!.env.example
+
+# SQLite runtime files
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.pem
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

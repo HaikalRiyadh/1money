@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Environment files
+.env
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# SQLite runtime files
+database/*.db-wal
+database/*.db-shm
+database/*.db-journal
+
+# OS & Editor
+.DS_Store
+Thumbs.db
