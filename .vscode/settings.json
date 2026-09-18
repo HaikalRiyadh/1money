@@ -1,0 +1,4 @@
+{
+  "prisma.environmentVariablePath": "frontend/.env",
+  "prisma.pinToPrisma6": true
+}
