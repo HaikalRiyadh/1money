@@ -62,31 +62,43 @@ export async function addTransaction(data: AddTransactionInput) {
 }
 
 /**
- * Menghitung total pemasukan, pengeluaran, dan sisa saldo untuk tanggal tertentu.
+ * Menghitung total pemasukan dan pengeluaran harian, serta total saldo akun keseluruhan.
  */
 export async function getDailySummary(date: Date): Promise<DailySummary> {
   const { start, end } = getDateRange(date);
 
-  const transactions = await prisma.transaction.findMany({
-    where: {
-      date: { gte: start, lte: end },
-    },
-  });
+  const [dailyIncomeAgg, dailyExpenseAgg, allIncomeAgg, allExpenseAgg] =
+    await Promise.all([
+      prisma.transaction.aggregate({
+        _sum: { amount: true },
+        where: { date: { gte: start, lte: end }, type: "INCOME" },
+      }),
+      prisma.transaction.aggregate({
+        _sum: { amount: true },
+        where: { date: { gte: start, lte: end }, type: "EXPENSE" },
+      }),
+      prisma.transaction.aggregate({
+        _sum: { amount: true },
+        where: { type: "INCOME" },
+      }),
+      prisma.transaction.aggregate({
+        _sum: { amount: true },
+        where: { type: "EXPENSE" },
+      }),
+    ]);
 
-  const totalIncome = transactions
-    .filter((t) => t.type === "INCOME")
-    .reduce((sum, t) => sum + t.amount, 0);
-
-  const totalExpense = transactions
-    .filter((t) => t.type === "EXPENSE")
-    .reduce((sum, t) => sum + t.amount, 0);
+  const totalIncome = dailyIncomeAgg._sum.amount ?? 0;
+  const totalExpense = dailyExpenseAgg._sum.amount ?? 0;
+  const allIncome = allIncomeAgg._sum.amount ?? 0;
+  const allExpense = allExpenseAgg._sum.amount ?? 0;
 
   return {
     totalIncome,
     totalExpense,
-    balance: totalIncome - totalExpense,
+    balance: allIncome - allExpense,
   };
 }
+
 
 /**
  * Mengambil 10 transaksi harian terbaru.

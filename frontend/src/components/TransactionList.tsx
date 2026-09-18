@@ -77,11 +77,12 @@ export default function TransactionList({ date, refreshKey = 0 }: Props) {
 
   if (loading) {
     return (
-      <div className="space-y-3 animate-pulse">
-        {[1, 2, 3, 4, 5].map((i) => (
+      <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-sm space-y-3 transition-colors">
+        <div className="h-5 w-36 bg-slate-200 dark:bg-zinc-800 rounded-md animate-pulse mb-4" />
+        {[1, 2, 3].map((i) => (
           <div
             key={i}
-            className="h-16 rounded-xl bg-gray-800/40 border border-white/5"
+            className="h-16 rounded-xl bg-slate-100 dark:bg-zinc-800/50 border border-slate-200/60 dark:border-zinc-800 animate-pulse"
           />
         ))}
       </div>
@@ -90,80 +91,98 @@ export default function TransactionList({ date, refreshKey = 0 }: Props) {
 
   if (transactions.length === 0) {
     return (
-      <div className="text-center py-12">
-        <p className="text-gray-500 text-sm">
-          Belum ada transaksi pada tanggal ini
+      <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-8 sm:p-12 text-center shadow-sm transition-colors">
+        <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center mx-auto mb-3 text-2xl">
+          🍃
+        </div>
+        <h3 className="text-sm font-bold text-slate-800 dark:text-zinc-200 mb-1">
+          Belum Ada Transaksi
+        </h3>
+        <p className="text-xs text-slate-500 dark:text-zinc-400 max-w-xs mx-auto">
+          Belum ada pemasukan atau pengeluaran yang dicatat untuk tanggal ini.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-2">
-      {transactions.map((tx) => (
-        <div
-          key={tx.id}
-          className="flex items-center gap-3 bg-gray-900/50 border border-white/5 rounded-xl px-4 py-3 group hover:border-white/10 transition-all"
-        >
-          {/* Icon Kategori */}
+    <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4 transition-colors">
+      <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800/80">
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          Riwayat Transaksi
+        </h2>
+        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400">
+          {transactions.length} Transaksi
+        </span>
+      </div>
+
+      <div className="space-y-2.5">
+        {transactions.map((tx) => (
           <div
-            className={`w-10 h-10 rounded-lg flex items-center justify-center text-lg ${
-              tx.type === "INCOME"
-                ? "bg-emerald-500/10"
-                : "bg-rose-500/10"
-            }`}
+            key={tx.id}
+            className="flex items-center gap-3.5 p-3 sm:p-3.5 rounded-xl border border-slate-200/70 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800/40 hover:bg-slate-50 dark:hover:bg-zinc-800/70 group transition-all"
           >
-            {CATEGORY_ICONS[tx.category] || "📌"}
-          </div>
-
-          {/* Detail Transaksi */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm font-medium text-white truncate">
-                {tx.category}
-              </span>
-              {tx.type === "INCOME" ? (
-                <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              ) : (
-                <ArrowDownCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-              )}
-            </div>
-            {tx.description && (
-              <p className="text-xs text-gray-500 truncate mt-0.5">
-                {tx.description}
-              </p>
-            )}
-            <p className="text-xs text-gray-600 mt-0.5">
-              {formatTime(tx.createdAt)}
-            </p>
-          </div>
-
-          {/* Nominal */}
-          <div className="text-right shrink-0">
-            <p
-              className={`text-sm font-semibold ${
+            {/* Icon Kategori */}
+            <div
+              className={`w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 shadow-2xs ${
                 tx.type === "INCOME"
-                  ? "text-emerald-400"
-                  : "text-rose-400"
+                  ? "bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                  : "bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300"
               }`}
             >
-              {tx.type === "INCOME" ? "+" : "-"}
-              {formatRupiah(tx.amount)}
-            </p>
-          </div>
+              {CATEGORY_ICONS[tx.category] || "📌"}
+            </div>
 
-          {/* Hapus */}
-          <button
-            onClick={() => handleDelete(tx.id)}
-            disabled={deleting === tx.id}
-            className="p-2 rounded-lg text-gray-600 hover:text-rose-400 hover:bg-rose-500/10 transition-all opacity-0 group-hover:opacity-100 disabled:opacity-50"
-            title="Hapus Transaksi"
-            aria-label={`Hapus transaksi ${tx.category}`}
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      ))}
+            {/* Detail Transaksi */}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  {tx.category}
+                </span>
+                {tx.type === "INCOME" ? (
+                  <ArrowUpCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                ) : (
+                  <ArrowDownCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                )}
+              </div>
+              {tx.description && (
+                <p className="text-xs text-slate-600 dark:text-zinc-400 truncate mt-0.5">
+                  {tx.description}
+                </p>
+              )}
+              <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5">
+                {formatTime(tx.createdAt)}
+              </p>
+            </div>
+
+            {/* Nominal */}
+            <div className="text-right shrink-0">
+              <p
+                className={`text-sm sm:text-base font-extrabold tracking-tight ${
+                  tx.type === "INCOME"
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-rose-600 dark:text-rose-400"
+                }`}
+              >
+                {tx.type === "INCOME" ? "+" : "-"}
+                {formatRupiah(tx.amount)}
+              </p>
+            </div>
+
+            {/* Hapus */}
+            <button
+              onClick={() => handleDelete(tx.id)}
+              disabled={deleting === tx.id}
+              className="p-2 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all opacity-80 sm:opacity-0 sm:group-hover:opacity-100 disabled:opacity-50 cursor-pointer"
+              title="Hapus Transaksi"
+              aria-label={`Hapus transaksi ${tx.category}`}
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
+
