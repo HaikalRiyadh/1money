@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { addTransaction, TransactionType } from "@/actions/transactions";
+import { addTransaction } from "@/actions/transactions";
+import { type TransactionType } from "@/lib/validation";
 import { Plus, ArrowUpCircle, ArrowDownCircle } from "lucide-react";
 
-const CATEGORIES = {
+export const TRANSACTION_CATEGORIES = {
   INCOME: [
     "Gaji",
     "Freelance",
@@ -26,7 +27,7 @@ const CATEGORIES = {
 } as const;
 
 type Props = {
-  onSuccess?: () => void;
+  onSuccess?: () => void | Promise<void>;
   date: string;
   onDateChange: (date: string) => void;
 };
@@ -37,11 +38,7 @@ export default function TransactionForm({ onSuccess, date, onDateChange }: Props
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
-
-  const formatRupiahInput = (value: string) => {
-    const cleaned = value.replace(/\D/g, "");
-    return cleaned;
-  };
+  const [error, setError] = useState<string | null>(null);
 
   const displayRupiah = (value: string) => {
     const num = parseInt(value.replace(/\D/g, ""), 10);
@@ -58,6 +55,7 @@ export default function TransactionForm({ onSuccess, date, onDateChange }: Props
     if (!amount || !category) return;
 
     setSubmitting(true);
+    setError(null);
     try {
       await addTransaction({
         type,
@@ -69,7 +67,13 @@ export default function TransactionForm({ onSuccess, date, onDateChange }: Props
       setAmount("");
       setCategory("");
       setDescription("");
-      onSuccess?.();
+      await onSuccess?.();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan transaksi. Coba lagi."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -78,20 +82,30 @@ export default function TransactionForm({ onSuccess, date, onDateChange }: Props
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-5 shadow-sm transition-colors"
+      className="bg-card text-card-foreground border border-border rounded-2xl p-5 sm:p-6 space-y-5 shadow-sm transition-colors"
     >
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs font-medium text-destructive"
+        >
+          {error}
+        </div>
+      )}
+
       {/* Toggle INCOME / EXPENSE */}
-      <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 dark:bg-zinc-800/80 rounded-xl">
+      <div className="grid grid-cols-2 gap-2 p-1.5 bg-secondary rounded-xl">
         <button
           type="button"
           onClick={() => {
             setType("INCOME");
             setCategory("");
+            setError(null);
           }}
           className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
             type === "INCOME"
-              ? "bg-emerald-600 text-white shadow-sm"
-              : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              ? "bg-emerald-700 text-white shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
           <ArrowUpCircle className="w-4 h-4" />
@@ -102,11 +116,12 @@ export default function TransactionForm({ onSuccess, date, onDateChange }: Props
           onClick={() => {
             setType("EXPENSE");
             setCategory("");
+            setError(null);
           }}
           className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
             type === "EXPENSE"
               ? "bg-rose-600 text-white shadow-sm"
-              : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
           <ArrowDownCircle className="w-4 h-4" />
@@ -116,44 +131,44 @@ export default function TransactionForm({ onSuccess, date, onDateChange }: Props
 
       {/* Nominal */}
       <div>
-        <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5 uppercase tracking-wider">
           Nominal
         </label>
         <div className="relative flex items-center">
-          <span className="absolute left-4 text-slate-400 dark:text-zinc-500 font-bold text-lg select-none pointer-events-none">
+          <span className="absolute left-4 text-muted-foreground font-bold text-lg select-none pointer-events-none">
             Rp
           </span>
           <input
             type="text"
             inputMode="numeric"
             value={displayRupiah(amount)}
-            onChange={(e) => setAmount(formatRupiahInput(e.target.value))}
+            onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
             placeholder="0"
-            className="w-full bg-slate-50 dark:bg-zinc-800/60 border border-slate-300 dark:border-zinc-700 rounded-xl pl-12 pr-4 py-3 text-slate-900 dark:text-white text-xl font-bold placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+            className="w-full bg-input/70 border border-border rounded-xl pl-12 pr-4 py-3 text-foreground text-xl font-bold placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-primary transition-all"
           />
         </div>
       </div>
 
       {/* Tanggal */}
       <div>
-        <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5 uppercase tracking-wider">
           Tanggal
         </label>
         <input
           type="date"
           value={date}
           onChange={(e) => onDateChange(e.target.value)}
-          className="w-full bg-slate-50 dark:bg-zinc-800/60 border border-slate-300 dark:border-zinc-700 rounded-xl px-4 py-2.5 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all dark:[color-scheme:dark] cursor-pointer"
+          className="w-full bg-input/70 border border-border rounded-xl px-4 py-2.5 text-foreground font-medium focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-primary transition-all dark:[color-scheme:dark] cursor-pointer"
         />
       </div>
 
       {/* Kategori */}
       <div>
-        <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5 uppercase tracking-wider">
           Kategori
         </label>
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-          {CATEGORIES[type].map((cat) => {
+          {TRANSACTION_CATEGORIES[type].map((cat) => {
             const isSelected = category === cat;
             return (
               <button
@@ -163,9 +178,9 @@ export default function TransactionForm({ onSuccess, date, onDateChange }: Props
                 className={`px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
                   isSelected
                     ? type === "INCOME"
-                      ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-500 dark:border-emerald-500 shadow-xs"
-                      : "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-500 dark:border-rose-500 shadow-xs"
-                    : "bg-slate-100 hover:bg-slate-200/70 dark:bg-zinc-800 dark:hover:bg-zinc-750 text-slate-700 dark:text-zinc-300 border-slate-200/80 dark:border-zinc-700/60"
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500 shadow-xs"
+                      : "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500 shadow-xs"
+                    : "bg-secondary/70 hover:bg-secondary text-secondary-foreground border-border"
                 }`}
               >
                 {cat}
@@ -177,15 +192,15 @@ export default function TransactionForm({ onSuccess, date, onDateChange }: Props
 
       {/* Deskripsi (opsional) */}
       <div>
-        <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">
-          Deskripsi <span className="text-slate-400 dark:text-zinc-500 lowercase font-normal">(opsional)</span>
+        <label className="block text-xs font-semibold text-muted-foreground mb-1.5 uppercase tracking-wider">
+          Deskripsi <span className="lowercase font-normal">(opsional)</span>
         </label>
         <input
           type="text"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Tambahkan catatan (misal: Beli makan siang, transfer gaji...)"
-          className="w-full bg-slate-50 dark:bg-zinc-800/60 border border-slate-300 dark:border-zinc-700 rounded-xl px-4 py-2.5 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+          className="w-full bg-input/70 border border-border rounded-xl px-4 py-2.5 text-foreground placeholder:text-muted-foreground/60 text-sm focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-primary transition-all"
         />
       </div>
 
@@ -193,7 +208,7 @@ export default function TransactionForm({ onSuccess, date, onDateChange }: Props
       <button
         type="submit"
         disabled={!amount || !category || submitting}
-        className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] disabled:active:scale-100 text-white font-semibold py-3 rounded-xl shadow-md shadow-indigo-600/20 disabled:bg-slate-200 disabled:dark:bg-zinc-800 disabled:text-slate-400 disabled:dark:text-zinc-600 disabled:shadow-none transition-all duration-150 cursor-pointer disabled:cursor-not-allowed"
+        className="w-full flex items-center justify-center gap-2 bg-primary hover:opacity-90 active:scale-[0.99] disabled:active:scale-100 text-primary-foreground font-semibold py-3 rounded-xl shadow-md disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none transition-all duration-150 cursor-pointer disabled:cursor-not-allowed"
       >
         <Plus className="w-5 h-5" />
         {submitting ? "Menyimpan Transaksi..." : "Tambah Transaksi"}

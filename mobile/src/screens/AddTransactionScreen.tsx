@@ -10,30 +10,36 @@ import {
   View,
 } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import type { TransactionType } from '../db/database';
-import { useTransactions } from '../hooks/useTransactions';
+import { ArrowDownCircle, ArrowUpCircle, Plus, X } from 'lucide-react-native';
+import type { Transaction, TransactionType } from '../db/database';
+import type { NewTransactionInput } from '../hooks/useTransactions';
 import { getCategories } from '../utils/categories';
 import { formatNumberDots, todayISO } from '../utils/format';
+import type { ThemeTokens } from '../utils/theme';
+import CategoryIcon from '../components/CategoryIcon';
 
 interface Props {
+  theme: ThemeTokens;
   onClose: () => void;
-  onSaved: () => void;
+  onAdd: (input: NewTransactionInput) => Promise<Transaction>;
 }
 
-export default function AddTransactionScreen({ onClose, onSaved }: Props) {
-  const { add } = useTransactions();
+export default function AddTransactionScreen({ theme, onClose, onAdd }: Props) {
   const [type, setType] = useState<TransactionType>('EXPENSE');
   const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState('makanan');
+  const [category, setCategory] = useState('Makanan');
   const [description, setDescription] = useState('');
   const [date, setDate] = useState(todayISO());
   const [showPicker, setShowPicker] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const categories = useMemo(() => getCategories(type), [type]);
 
   const switchType = (newType: TransactionType) => {
     setType(newType);
     setCategory(getCategories(newType)[0].id);
+    setError(null);
   };
 
   const handleDateChange = (
@@ -49,63 +55,99 @@ export default function AddTransactionScreen({ onClose, onSaved }: Props) {
     }
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const numeric = parseFloat(amount.replace(/[^0-9]/g, ''));
     if (!numeric || numeric <= 0) {
-      Alert.alert('Periksa Input', 'Silakan masukkan nominal yang valid.');
+      setError('Silakan masukkan nominal yang valid.');
       return;
     }
     if (!category) {
-      Alert.alert('Periksa Input', 'Silakan pilih kategori.');
+      setError('Silakan pilih kategori.');
       return;
     }
-    add({
-      type,
-      amount: numeric,
-      category,
-      description: description.trim(),
-      date,
-    });
-    onSaved();
-    onClose();
+    setSaving(true);
+    setError(null);
+    try {
+      await onAdd({
+        type,
+        amount: numeric,
+        category,
+        description: description.trim(),
+        date,
+      });
+      onClose();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan transaksi.';
+      setError(msg);
+      Alert.alert('Gagal Menyimpan', msg);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onClose} hitSlop={12}>
-          <Text style={styles.closeText}>✕</Text>
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: theme.surface, borderBottomColor: theme.border },
+        ]}
+      >
+        <TouchableOpacity
+          onPress={onClose}
+          hitSlop={12}
+          style={styles.closeBtn}
+          accessibilityLabel="Tutup"
+        >
+          <X size={20} color={theme.muted} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Tambah Transaksi</Text>
-        <View style={{ width: 24 }} />
+        <Text style={[styles.headerTitle, { color: theme.ink }]}>
+          Catat Transaksi
+        </Text>
+        <View style={{ width: 32 }} />
       </View>
 
       {/* Type toggle */}
-      <View style={styles.typeToggle}>
+      <View style={[styles.typeToggle, { backgroundColor: theme.secondary }]}>
         <TouchableOpacity
-          style={[styles.typeButton, type === 'EXPENSE' && styles.typeButtonActive]}
-          onPress={() => switchType('EXPENSE')}
-        >
-          <Text
-            style={[
-              styles.typeButtonText,
-              type === 'EXPENSE' && styles.typeButtonTextActive,
-            ]}
-          >
-            Pengeluaran
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.typeButton, type === 'INCOME' && styles.typeButtonActive]}
+          style={[
+            styles.typeButton,
+            type === 'INCOME' && { backgroundColor: '#15803d' },
+          ]}
           onPress={() => switchType('INCOME')}
         >
+          <ArrowUpCircle
+            size={16}
+            color={type === 'INCOME' ? '#ffffff' : theme.muted}
+          />
           <Text
             style={[
               styles.typeButtonText,
-              type === 'INCOME' && styles.typeButtonTextActive,
+              { color: type === 'INCOME' ? '#ffffff' : theme.muted },
             ]}
           >
             Pemasukan
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.typeButton,
+            type === 'EXPENSE' && { backgroundColor: '#e11d48' },
+          ]}
+          onPress={() => switchType('EXPENSE')}
+        >
+          <ArrowDownCircle
+            size={16}
+            color={type === 'EXPENSE' ? '#ffffff' : theme.muted}
+          />
+          <Text
+            style={[
+              styles.typeButtonText,
+              { color: type === 'EXPENSE' ? '#ffffff' : theme.muted },
+            ]}
+          >
+            Pengeluaran
           </Text>
         </TouchableOpacity>
       </View>
@@ -114,14 +156,25 @@ export default function AddTransactionScreen({ onClose, onSaved }: Props) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {error && (
+          <View style={[styles.errorBox, { borderColor: theme.expense }]}>
+            <Text style={[styles.errorText, { color: theme.expense }]}>{error}</Text>
+          </View>
+        )}
+
         {/* Amount */}
-        <Text style={styles.label}>Nominal</Text>
-        <View style={styles.amountRow}>
-          <Text style={styles.currencyPrefix}>Rp</Text>
+        <Text style={[styles.label, { color: theme.muted }]}>NOMINAL</Text>
+        <View
+          style={[
+            styles.amountRow,
+            { backgroundColor: theme.inputBg, borderColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.currencyPrefix, { color: theme.muted }]}>Rp</Text>
           <TextInput
-            style={styles.amountInput}
+            style={[styles.amountInput, { color: theme.ink }]}
             placeholder="0"
-            placeholderTextColor="#CBD5E1"
+            placeholderTextColor={theme.muted}
             keyboardType="number-pad"
             value={formatNumberDots(amount)}
             onChangeText={(text) =>
@@ -131,9 +184,15 @@ export default function AddTransactionScreen({ onClose, onSaved }: Props) {
         </View>
 
         {/* Date */}
-        <Text style={styles.label}>Tanggal</Text>
-        <TouchableOpacity style={styles.dateButton} onPress={() => setShowPicker(true)}>
-          <Text style={styles.dateText}>{date}</Text>
+        <Text style={[styles.label, { color: theme.muted }]}>TANGGAL</Text>
+        <TouchableOpacity
+          style={[
+            styles.dateButton,
+            { backgroundColor: theme.inputBg, borderColor: theme.border },
+          ]}
+          onPress={() => setShowPicker(true)}
+        >
+          <Text style={[styles.dateText, { color: theme.ink }]}>{date}</Text>
         </TouchableOpacity>
         {showPicker && (
           <DateTimePicker
@@ -146,39 +205,55 @@ export default function AddTransactionScreen({ onClose, onSaved }: Props) {
         )}
 
         {/* Category */}
-        <Text style={styles.label}>Kategori</Text>
+        <Text style={[styles.label, { color: theme.muted }]}>KATEGORI</Text>
         <View style={styles.categoryGrid}>
-          {categories.map((cat) => (
-            <TouchableOpacity
-              key={cat.id}
-              style={[
-                styles.categoryItem,
-                category === cat.id && {
-                  borderColor: cat.color,
-                  backgroundColor: cat.color + '14',
-                },
-              ]}
-              onPress={() => setCategory(cat.id)}
-            >
-              <Text style={styles.categoryIcon}>{cat.icon}</Text>
-              <Text
+          {categories.map((cat) => {
+            const active = category === cat.id;
+            return (
+              <TouchableOpacity
+                key={cat.id}
                 style={[
-                  styles.categoryLabel,
-                  category === cat.id && { color: cat.color },
+                  styles.categoryItem,
+                  {
+                    backgroundColor: active ? theme.accentSoft : theme.inputBg,
+                    borderColor: active ? theme.accent : theme.border,
+                  },
                 ]}
+                onPress={() => setCategory(cat.id)}
               >
-                {cat.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <CategoryIcon
+                  category={cat.id}
+                  size={15}
+                  color={active ? theme.accent : theme.muted}
+                />
+                <Text
+                  style={[
+                    styles.categoryLabel,
+                    { color: active ? theme.accent : theme.ink },
+                  ]}
+                >
+                  {cat.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {/* Description */}
-        <Text style={styles.label}>Catatan (opsional)</Text>
+        <Text style={[styles.label, { color: theme.muted }]}>
+          CATATAN (OPSIONAL)
+        </Text>
         <TextInput
-          style={styles.descriptionInput}
-          placeholder="Contoh: Makan siang di warteg"
-          placeholderTextColor="#94A3B8"
+          style={[
+            styles.descriptionInput,
+            {
+              backgroundColor: theme.inputBg,
+              borderColor: theme.border,
+              color: theme.ink,
+            },
+          ]}
+          placeholder="Contoh: Makan siang, transfer gaji..."
+          placeholderTextColor={theme.muted}
           value={description}
           onChangeText={setDescription}
           multiline
@@ -186,9 +261,25 @@ export default function AddTransactionScreen({ onClose, onSaved }: Props) {
       </ScrollView>
 
       {/* Submit */}
-      <View style={styles.footer}>
-        <TouchableOpacity style={styles.submitButton} onPress={handleSubmit}>
-          <Text style={styles.submitText}>Simpan Transaksi</Text>
+      <View
+        style={[
+          styles.footer,
+          { backgroundColor: theme.surface, borderTopColor: theme.border },
+        ]}
+      >
+        <TouchableOpacity
+          style={[
+            styles.submitButton,
+            { backgroundColor: theme.accent },
+            saving && { opacity: 0.7 },
+          ]}
+          onPress={handleSubmit}
+          disabled={saving}
+        >
+          <Plus size={18} color={theme.accentInk} />
+          <Text style={[styles.submitText, { color: theme.accentInk }]}>
+            {saving ? 'Menyimpan...' : 'Simpan Transaksi'}
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -196,96 +287,95 @@ export default function AddTransactionScreen({ onClose, onSaved }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 18,
+    paddingTop: Platform.OS === 'ios' ? 18 : 24,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
-    color: '#1E293B',
-  },
-  closeText: {
-    fontSize: 20,
-    color: '#64748B',
   },
   typeToggle: {
     flexDirection: 'row',
-    backgroundColor: '#E2E8F0',
-    borderRadius: 12,
+    borderRadius: 14,
     margin: 16,
     padding: 4,
+    gap: 4,
   },
   typeButton: {
     flex: 1,
+    flexDirection: 'row',
+    gap: 6,
     paddingVertical: 10,
-    borderRadius: 9,
+    borderRadius: 10,
     alignItems: 'center',
-  },
-  typeButtonActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
+    justifyContent: 'center',
   },
   typeButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  typeButtonTextActive: {
-    color: '#1E293B',
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 24,
-  },
-  label: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748B',
-    marginTop: 16,
+  },
+  scrollContent: {
+    paddingHorizontal: 18,
+    paddingBottom: 24,
+  },
+  errorBox: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 8,
+    backgroundColor: 'rgba(220, 38, 38, 0.08)',
+  },
+  errorText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  label: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    marginTop: 14,
     marginBottom: 8,
   },
   amountRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingHorizontal: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
   },
   currencyPrefix: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '700',
-    color: '#64748B',
     marginRight: 8,
   },
   amountInput: {
     flex: 1,
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '700',
-    color: '#1E293B',
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
   dateButton: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 14,
+    borderWidth: 1,
     padding: 14,
   },
   dateText: {
-    fontSize: 16,
-    color: '#1E293B',
+    fontSize: 15,
+    fontWeight: '500',
   },
   categoryGrid: {
     flexDirection: 'row',
@@ -295,48 +385,38 @@ const styles = StyleSheet.create({
   categoryItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 10,
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginRight: 8,
-    marginBottom: 8,
-    backgroundColor: '#FFFFFF',
-  },
-  categoryIcon: {
-    fontSize: 17,
-    marginRight: 6,
+    paddingVertical: 9,
   },
   categoryLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
-    color: '#334155',
   },
   descriptionInput: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 14,
+    borderWidth: 1,
     padding: 14,
-    fontSize: 15,
-    color: '#1E293B',
+    fontSize: 14,
     minHeight: 80,
     textAlignVertical: 'top',
   },
   footer: {
     padding: 16,
-    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
   },
   submitButton: {
-    backgroundColor: '#0EA5E9',
-    borderRadius: 12,
-    paddingVertical: 16,
+    flexDirection: 'row',
+    gap: 8,
+    borderRadius: 14,
+    paddingVertical: 15,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   submitText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#FFFFFF',
   },
 });

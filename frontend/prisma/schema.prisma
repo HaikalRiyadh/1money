@@ -7,14 +7,30 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model SavingsGoal {
+  id           Int           @id @default(autoincrement())
+  name         String
+  saved        Float         @default(0)
+  target       Float
+  color        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  transactions Transaction[]
+
+  @@map("savings_goals")
+}
+
 model Transaction {
-  id          Int      @id @default(autoincrement())
-  type        String   // "INCOME" | "EXPENSE"
+  id          Int          @id @default(autoincrement())
+  type        String       // "INCOME" | "EXPENSE" | "GOAL_ALLOCATE" | "GOAL_RELEASE" | "GOAL_SPEND"
   amount      Float
   category    String
   description String?
   date        DateTime
-  createdAt   DateTime @default(now())
+  createdAt   DateTime     @default(now())
+  goalId      Int?
+  goal        SavingsGoal? @relation(fields: [goalId], references: [id], onDelete: SetNull)
 
+  @@index([goalId])
   @@map("transactions")
 }

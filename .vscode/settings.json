@@ -1,4 +1,5 @@
 {
   "prisma.environmentVariablePath": "frontend/.env",
-  "prisma.pinToPrisma6": true
+  "prisma.pinToPrisma6": true,
+  "emulator.emulatorPathWindows": "C:\\Users\\Haikal Riyadh\\AppData\\Local\\Android\\Sdk\\emulator"
 }

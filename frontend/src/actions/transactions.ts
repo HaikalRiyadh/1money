@@ -1,60 +1,23 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import {
+  type AddTransactionInput,
+  type LedgerTransactionType,
+  type TransactionItem,
+  computeLedgerTotals,
+  validateTransactionId,
+  validateTransactionInput,
+} from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 
-// ─── Types ───────────────────────────────────────────────
-export type TransactionType = "INCOME" | "EXPENSE";
-
-export type AddTransactionInput = {
-  type: TransactionType;
-  amount: number;
-  category: string;
-  description?: string;
-  date: Date;
-};
-
-export type DailySummary = {
-  totalIncome: number;
-  totalExpense: number;
-  balance: number;
-};
-
-export type TransactionItem = {
-  id: number;
-  type: TransactionType;
-  amount: number;
-  category: string;
-  description: string | null;
-  date: Date;
-  createdAt: Date;
-};
-
-// ─── Helpers ─────────────────────────────────────────────
-function getDateRange(date: Date) {
-  const start = new Date(date);
-  start.setHours(0, 0, 0, 0);
-
-  const end = new Date(date);
-  end.setHours(23, 59, 59, 999);
-
-  return { start, end };
-}
-
-// ─── Server Actions ──────────────────────────────────────
-
 /**
- * Menambah transaksi harian (INCOME / EXPENSE).
+ * Menambah transaksi harian reguler (INCOME / EXPENSE).
  */
 export async function addTransaction(data: AddTransactionInput) {
+  const validated = validateTransactionInput(data);
   const transaction = await prisma.transaction.create({
-    data: {
-      type: data.type,
-      amount: data.amount,
-      category: data.category,
-      description: data.description ?? null,
-      date: data.date,
-    },
+    data: validated,
   });
 
   revalidatePath("/");
@@ -62,75 +25,82 @@ export async function addTransaction(data: AddTransactionInput) {
 }
 
 /**
- * Menghitung total pemasukan dan pengeluaran harian, serta total saldo akun keseluruhan.
+ * Mengambil seluruh riwayat transaksi (termasuk mutasi Savings Goal) untuk Glass Workspace.
  */
-export async function getDailySummary(date: Date): Promise<DailySummary> {
-  const { start, end } = getDateRange(date);
-
-  const [dailyIncomeAgg, dailyExpenseAgg, allIncomeAgg, allExpenseAgg] =
-    await Promise.all([
-      prisma.transaction.aggregate({
-        _sum: { amount: true },
-        where: { date: { gte: start, lte: end }, type: "INCOME" },
-      }),
-      prisma.transaction.aggregate({
-        _sum: { amount: true },
-        where: { date: { gte: start, lte: end }, type: "EXPENSE" },
-      }),
-      prisma.transaction.aggregate({
-        _sum: { amount: true },
-        where: { type: "INCOME" },
-      }),
-      prisma.transaction.aggregate({
-        _sum: { amount: true },
-        where: { type: "EXPENSE" },
-      }),
-    ]);
-
-  const totalIncome = dailyIncomeAgg._sum.amount ?? 0;
-  const totalExpense = dailyExpenseAgg._sum.amount ?? 0;
-  const allIncome = allIncomeAgg._sum.amount ?? 0;
-  const allExpense = allExpenseAgg._sum.amount ?? 0;
-
-  return {
-    totalIncome,
-    totalExpense,
-    balance: allIncome - allExpense,
-  };
-}
-
-
-/**
- * Mengambil 10 transaksi harian terbaru.
- */
-export async function getRecentTransactions(
-  date: Date
-): Promise<TransactionItem[]> {
-  const { start, end } = getDateRange(date);
-
+export async function getAllTransactions(): Promise<TransactionItem[]> {
   const transactions = await prisma.transaction.findMany({
-    where: {
-      date: { gte: start, lte: end },
+    include: {
+      goal: {
+        select: { name: true },
+      },
     },
-    orderBy: { createdAt: "desc" },
-    take: 10,
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
   });
 
   return transactions.map((t) => ({
     id: t.id,
-    type: t.type as TransactionType,
+    type: t.type as LedgerTransactionType,
     amount: t.amount,
     category: t.category,
     description: t.description,
     date: t.date,
     createdAt: t.createdAt,
+    goalId: t.goalId,
+    goalName: t.goal?.name ?? null,
   }));
 }
 
 /**
- * Menghapus transaksi berdasarkan ID.
+ * Menghapus transaksi berdasarkan ID sekaligus menyelaraskan saldo goal jika transaksi merupakan mutasi tabungan.
  */
 export async function deleteTransaction(id: number) {
-  await prisma.transaction.delete({ where: { id } });
+  const validId = validateTransactionId(id);
+
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.transaction.findUnique({
+      where: { id: validId },
+    });
+    if (!existing) {
+      throw new Error("Transaksi tidak ditemukan");
+    }
+
+    if (existing.goalId) {
+      const goal = await tx.savingsGoal.findUnique({
+        where: { id: existing.goalId },
+      });
+
+      if (goal) {
+        if (existing.type === "GOAL_ALLOCATE") {
+          await tx.savingsGoal.update({
+            where: { id: goal.id },
+            data: { saved: Math.max(0, goal.saved - existing.amount) },
+          });
+        } else if (existing.type === "GOAL_RELEASE") {
+          const [allTx, allGoals] = await Promise.all([
+            tx.transaction.findMany({ select: { type: true, amount: true } }),
+            tx.savingsGoal.findMany({ select: { saved: true } }),
+          ]);
+          const { availableBalance } = computeLedgerTotals(allTx, allGoals);
+          if (existing.amount > availableBalance) {
+            throw new Error(
+              "Saldo bebas tidak mencukupi untuk membatalkan penarikan tabungan ini"
+            );
+          }
+          await tx.savingsGoal.update({
+            where: { id: goal.id },
+            data: { saved: goal.saved + existing.amount },
+          });
+        } else if (existing.type === "GOAL_SPEND") {
+          await tx.savingsGoal.update({
+            where: { id: goal.id },
+            data: { saved: goal.saved + existing.amount },
+          });
+        }
+      }
+    }
+
+    await tx.transaction.delete({ where: { id: validId } });
+  });
+
   revalidatePath("/");
 }

@@ -1,95 +1,88 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import type { Transaction } from '../db/database';
-import { formatDate } from '../utils/format';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Search } from 'lucide-react-native';
+import type { MobileAdaptedTransaction } from '../utils/workspace';
+import type { ThemeTokens } from '../utils/theme';
 import TransactionItem from './TransactionItem';
 
-interface Group {
-  date: string;
-  items: Transaction[];
-}
-
 interface Props {
-  transactions: Transaction[];
+  transactions: MobileAdaptedTransaction[];
+  theme: ThemeTokens;
   onDelete?: (id: number) => void;
+  hasFilter?: boolean;
+  onClearFilter?: () => void;
 }
 
-function groupByDate(transactions: Transaction[]): Group[] {
-  const map = new Map<string, Transaction[]>();
-  for (const tx of transactions) {
-    const list = map.get(tx.date) ?? [];
-    list.push(tx);
-    map.set(tx.date, list);
-  }
-  return Array.from(map.entries())
-    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-    .map(([date, items]) => ({ date, items }));
-}
-
-export default function TransactionList({ transactions, onDelete }: Props) {
-  const groups = groupByDate(transactions);
-
-  if (groups.length === 0) {
+export default function TransactionList({
+  transactions,
+  theme,
+  onDelete,
+  hasFilter = false,
+  onClearFilter,
+}: Props) {
+  if (transactions.length === 0) {
     return (
       <View style={styles.empty}>
-        <Text style={styles.emptyIcon}>📭</Text>
-        <Text style={styles.emptyTitle}>Belum ada transaksi</Text>
-        <Text style={styles.emptyText}>
-          Tambahkan pemasukan atau pengeluaran pertama Anda dengan menekan tombol +
+        <Search size={24} color={theme.muted} />
+        <Text style={[styles.emptyTitle, { color: theme.ink }]}>
+          {hasFilter ? 'Tidak ada transaksi cocok' : 'Belum ada transaksi'}
         </Text>
+        <Text style={[styles.emptyText, { color: theme.muted }]}>
+          {hasFilter
+            ? 'Coba kata kunci nama atau kategori lain.'
+            : 'Aktivitas pemasukan, pengeluaran, dan tabungan akan tampil di sini.'}
+        </Text>
+        {hasFilter && onClearFilter && (
+          <TouchableOpacity onPress={onClearFilter} style={styles.clearBtn}>
+            <Text style={[styles.clearText, { color: theme.accent }]}>
+              Reset pencarian
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
 
   return (
     <View>
-      {groups.map((g) => (
-        <View key={g.date} style={styles.group}>
-          <Text style={styles.groupHeader}>{formatDate(g.date)}</Text>
-          {g.items.map((tx) => (
-            <TransactionItem
-              key={tx.id}
-              transaction={tx}
-              onDelete={onDelete}
-            />
-          ))}
-        </View>
+      {transactions.map((tx, index) => (
+        <TransactionItem
+          key={tx.id}
+          transaction={tx}
+          theme={theme}
+          onDelete={onDelete}
+          showDivider={index > 0}
+        />
       ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  group: {
-    marginBottom: 12,
-  },
-  groupHeader: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#64748B',
-    textTransform: 'uppercase',
-    marginBottom: 8,
-    marginTop: 4,
-  },
   empty: {
     alignItems: 'center',
-    paddingVertical: 48,
-    paddingHorizontal: 24,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: 12,
+    paddingVertical: 40,
+    paddingHorizontal: 16,
+    gap: 8,
   },
   emptyTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#1E293B',
-    marginBottom: 4,
+    fontSize: 15,
+    fontWeight: '600',
+    marginTop: 4,
   },
   emptyText: {
-    fontSize: 14,
-    color: '#64748B',
+    fontSize: 12,
     textAlign: 'center',
-    lineHeight: 20,
+    lineHeight: 18,
+  },
+  clearBtn: {
+    marginTop: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  clearText: {
+    fontSize: 12,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
 });
